@@ -198,6 +198,55 @@ final class CreateAppCommandTest extends TestCase
         $this->assertStringContainsString('namespace App\Ports\MyApp;', $settingsContent);
     }
 
+    public function testGeneratedBootstrapRegistersPsr17FactoriesAndALazyPdo(): void
+    {
+        $appPath = vfsStream::url('project/src/Ports/MyApp');
+
+        $this->command->execute([
+            $appPath,
+            '--name=MyApp',
+            '--namespace=App\Ports\MyApp',
+        ]);
+
+        $bootstrapContent = file_get_contents($appPath.'/MyAppBootstrap.php');
+        \assert(\is_string($bootstrapContent));
+        $this->assertStringContainsString('$container->set(ResponseFactoryInterface::class, $psr17Factory);', $bootstrapContent);
+        $this->assertStringContainsString('$container->set(ServerRequestFactoryInterface::class, $psr17Factory);', $bootstrapContent);
+        $this->assertStringContainsString('$container->set(PDO::class, static fn (): PDO => new PDO(', $bootstrapContent);
+    }
+
+    public function testGeneratedHomeViewReadsTheTitleFromTheModel(): void
+    {
+        $appPath = vfsStream::url('project/src/Ports/MyApp');
+
+        $this->command->execute([
+            $appPath,
+            '--name=MyApp',
+            '--namespace=App\Ports\MyApp',
+        ]);
+
+        $viewContent = file_get_contents($appPath.'/Views/Home/index.html');
+        \assert(\is_string($viewContent));
+        $this->assertStringContainsString('{{model->title}}', $viewContent);
+    }
+
+    public function testExecutePrintsThePackagesTheScaffoldNeeds(): void
+    {
+        $appPath = vfsStream::url('project/src/Ports/MyApp');
+
+        $this->command->execute([
+            $appPath,
+            '--name=MyApp',
+            '--namespace=App\Ports\MyApp',
+        ]);
+
+        rewind($this->stdout);
+        $this->assertStringContainsString(
+            'composer require php-di/php-di monolog/monolog nyholm/psr7',
+            (string) stream_get_contents($this->stdout)
+        );
+    }
+
     public function testGeneratedControllerHasCorrectNamespace(): void
     {
         $appPath = vfsStream::url('project/src/Ports/MyApp');
