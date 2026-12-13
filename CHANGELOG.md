@@ -1,3 +1,10 @@
+## [0.1.3](https://github.com/aseguragonzalez/php-mvc/compare/v0.1.2...v0.1.3) (2026-12-13)
+
+
+### Bug Fixes
+
+* make the create-app scaffold serve its first request ([#112](https://github.com/aseguragonzalez/php-mvc/issues/112)) ([e075f09](https://github.com/aseguragonzalez/php-mvc/commit/e075f094046f9d5e9224fdc314b92fd50f95abf1))
+
 ## [0.1.2](https://github.com/aseguragonzalez/php-mvc/compare/v0.1.1...v0.1.2) (2026-08-01)
 
 
