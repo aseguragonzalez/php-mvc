@@ -55,6 +55,8 @@ have shipped:
   `vendor/aseguragonzalez/php-mvc/docs/`), so they
   reach consumers in a patch release.
 - `docs:` — `README.md`, `CLAUDE.md`, or files the dist excludes (see `.gitattributes`).
+- Bump `claude-plugin/.claude-plugin/plugin.json` `version` whenever the skill changes: installed
+  plugins are cached by version. The plugin is excluded from the dist, so its changes are `chore:`.
 - `ci:` — `.github/workflows/` or other pipeline-only changes.
 - `chore:` / `build:` — tooling, `composer.json` build config, `.claude/` scaffolding,
   `.devcontainer/`, dependency bumps with no behavior change.

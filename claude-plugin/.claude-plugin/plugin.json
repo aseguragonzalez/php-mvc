@@ -1,0 +1,11 @@
+{
+  "author": {
+    "name": "aseguragonzalez"
+  },
+  "description": "Points Claude to the php-mvc guides installed in vendor/ and to the create-app scaffold when it adds routes, controllers, views, middleware, authentication, migrations or background tasks",
+  "homepage": "https://github.com/aseguragonzalez/php-mvc",
+  "license": "MIT",
+  "name": "php-mvc",
+  "repository": "https://github.com/aseguragonzalez/php-mvc",
+  "version": "0.1.0"
+}
