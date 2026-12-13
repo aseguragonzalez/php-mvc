@@ -16,6 +16,7 @@ use PhpMvc\Middlewares\MiddlewarePipeline;
 use PhpMvc\Requests\RequestContext;
 use PhpMvc\Requests\RequestHandler;
 use PhpMvc\Routes\Router;
+use PhpMvc\Security\Domain\Entities\UserIdentity;
 use PhpMvc\Views\BranchesReplacer;
 use PhpMvc\Views\ContentReplacer;
 use PhpMvc\Views\ContentReplacerPipeline;
@@ -24,6 +25,7 @@ use PhpMvc\Views\I18nReplacer;
 use PhpMvc\Views\ModelReplacer;
 use PhpMvc\Views\ViewEngine;
 use PhpMvc\Views\ViewValueResolver;
+use Psr\Container\ContainerExceptionInterface;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -53,6 +55,8 @@ abstract class MvcWebApp implements RequestHandlerInterface
     public function handle(ServerRequestInterface $request): ResponseInterface
     {
         $requestContext = new RequestContext();
+        // Anonymous until the Authentication middleware, when enabled, replaces it.
+        $requestContext->setIdentity(UserIdentity::anonymous()->getCurrentIdentity());
         $this->diContainer->set(RequestContext::class, $requestContext);
         $this->configureMvc();
         $this->buildMiddlewareChain();
@@ -142,6 +146,44 @@ abstract class MvcWebApp implements RequestHandlerInterface
         $this->diContainer->set(RequestHandlerInterface::class, $pipeline);
     }
 
+    /**
+     * Passes UiAssetsSettings explicitly: autowiring containers such as PHP-DI give the optional
+     * parameter its default (null) even when the settings are registered.
+     */
+    private function buildViewEngine(): mixed
+    {
+        $uiAssetsSettings = $this->findUiAssetsSettings();
+        if (null === $uiAssetsSettings) {
+            return $this->diContainer->get(HtmlViewEngine::class);
+        }
+        $settings = $this->diContainer->get(HtmlViewEngineSettings::class);
+        $contentReplacer = $this->diContainer->get(ContentReplacer::class);
+        if (!$settings instanceof HtmlViewEngineSettings || !$contentReplacer instanceof ContentReplacer) {
+            throw new \RuntimeException('HtmlViewEngineSettings or ContentReplacer not found in container');
+        }
+
+        return new HtmlViewEngine($settings, $contentReplacer, $uiAssetsSettings);
+    }
+
+    /**
+     * UiAssetsSettings is optional. Autowiring containers report has() = true for any class, so
+     * only a successful get() tells whether the application registered it.
+     */
+    private function findUiAssetsSettings(): ?UiAssetsSettings
+    {
+        if (!$this->diContainer->has(UiAssetsSettings::class)) {
+            return null;
+        }
+
+        try {
+            $uiAssetsSettings = $this->diContainer->get(UiAssetsSettings::class);
+        } catch (ContainerExceptionInterface) {
+            return null;
+        }
+
+        return $uiAssetsSettings instanceof UiAssetsSettings ? $uiAssetsSettings : null;
+    }
+
     private function configureMvc(): void
     {
         $responseFactory = $this->diContainer->get(ResponseFactoryInterface::class);
@@ -166,7 +208,7 @@ abstract class MvcWebApp implements RequestHandlerInterface
                 new I18nReplacer($languageSettings, $fileManager),
             ])
         );
-        $this->diContainer->set(ViewEngine::class, $this->diContainer->get(HtmlViewEngine::class));
+        $this->diContainer->set(ViewEngine::class, $this->buildViewEngine());
         $this->diContainer->set(RequestHandlerInterface::class, $this->diContainer->get(RequestHandler::class));
     }
 }

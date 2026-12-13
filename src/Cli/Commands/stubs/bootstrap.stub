@@ -21,7 +21,10 @@ use Monolog\Handler\StreamHandler;
 use Monolog\Level;
 use Monolog\Logger;
 use Monolog\Processor\PsrLogMessageProcessor;
+use Nyholm\Psr7\Factory\Psr17Factory;
 use PDO;
+use Psr\Http\Message\ResponseFactoryInterface;
+use Psr\Http\Message\ServerRequestFactoryInterface;
 use Psr\Log\LoggerInterface;
 
 final class {{name}}Bootstrap
@@ -92,9 +95,14 @@ final class {{name}}Bootstrap
 
     private static function registerDependencies(MutableContainerInterface $container): void
     {
+        $psr17Factory = new Psr17Factory();
+        $container->set(ResponseFactoryInterface::class, $psr17Factory);
+        $container->set(ServerRequestFactoryInterface::class, $psr17Factory);
+
         /** @var {{name}}Settings $settings */
         $settings = $container->get({{name}}Settings::class);
-        $connection = new PDO(
+        // PHP-DI treats a closure as a factory: the connection opens on first use.
+        $container->set(PDO::class, static fn (): PDO => new PDO(
             $settings->getDsn(),
             $settings->user,
             $settings->password,
@@ -102,8 +110,7 @@ final class {{name}}Bootstrap
                 PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
                 PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             ]
-        );
-        $container->set(PDO::class, $connection);
+        ));
     }
 
     private static function errorSettings(): ErrorSettings

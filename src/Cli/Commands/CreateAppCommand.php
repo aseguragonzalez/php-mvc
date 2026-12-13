@@ -74,6 +74,8 @@ final class CreateAppCommand implements Command
         $this->createFiles($resolvedPath, $name, $replacements);
 
         $this->output->success("App '{$name}' created successfully at {$resolvedPath}");
+        $this->output->line('The generated bootstrap uses PHP-DI, Monolog and Nyholm PSR-7. Install them with:');
+        $this->output->line('  composer require php-di/php-di monolog/monolog nyholm/psr7');
 
         return 0;
     }
