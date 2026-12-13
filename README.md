@@ -101,11 +101,11 @@ Then open **http://localhost:8001/php-mvc/** in your browser. The dev container 
 
 ## Contributing
 
-Contributions are welcome. Please read [CONTRIBUTING.md](.github/CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](.github/CODE_OF_CONDUCT.md) before opening a pull request.
+Contributions are welcome. Please read [CONTRIBUTING.md](https://github.com/aseguragonzalez/php-mvc/blob/main/.github/CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](https://github.com/aseguragonzalez/php-mvc/blob/main/.github/CODE_OF_CONDUCT.md) before opening a pull request.
 
 ## Security
 
-See [SECURITY.md](.github/SECURITY.md) for the responsible disclosure process.
+See [SECURITY.md](https://github.com/aseguragonzalez/php-mvc/blob/main/.github/SECURITY.md) for the responsible disclosure process.
 
 ## License
 

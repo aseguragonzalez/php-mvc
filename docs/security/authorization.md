@@ -9,7 +9,7 @@ $app->useAuthentication(); // must run before Authorization
 $app->useAuthorization();
 ```
 
-`useAuthorization()` without `useAuthentication()` adds nothing to the pipeline.
+`useAuthorization()` without `useAuthentication()` adds nothing to the pipeline. Unless the app calls both, `authRequired` and `roles` are not enforced: every route is served, with the anonymous identity.
 
 ## Route security metadata
 
