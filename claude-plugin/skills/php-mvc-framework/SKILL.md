@@ -66,4 +66,6 @@ first and use the guides for what it doesn't show.
 - `{float:x}` route parameters aren't validated (`abc` → `0.0`); validate in the action.
 - `mvc migrations:run` and `migrations:test` always fail; run `php <app>/Migrations/index.php` (`--test=<YmdHis>`).
 - `useCsrfProtection()` doesn't work as shipped (security/csrf.md).
+- A route's `authRequired` and `roles` are enforced only when `index.php` calls both `useAuthentication()` and
+  `useAuthorization()`; otherwise every route is served with the anonymous identity.
 - `ErrorSettings` maps exceptions by exact class; map each exception class you want a specific page for.
