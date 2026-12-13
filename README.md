@@ -48,6 +48,36 @@ See the [CLI reference](docs/cli/reference.md) for every command and its current
 
 Full documentation is available at [aseguragonzalez.github.io/php-mvc](https://aseguragonzalez.github.io/php-mvc/) and in [`docs/`](docs/), which Composer also installs in `vendor/aseguragonzalez/php-mvc/docs/`.
 
+## Claude Code plugin
+
+The `php-mvc` plugin adds a skill that tells Claude which of the guides Composer installs in
+`vendor/aseguragonzalez/php-mvc/docs` to read when it adds routes, controllers, views, middleware, authentication,
+migrations or background tasks, and how to start from `mvc create-app` in a repository with no app yet.
+
+A product repository declares it in its committed `.claude/settings.json`:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "php-mvc": {
+      "source": { "source": "github", "repo": "aseguragonzalez/php-mvc" }
+    }
+  },
+  "enabledPlugins": {
+    "php-mvc@php-mvc": true
+  }
+}
+```
+
+The settings apply once the folder is trusted. Each clone installs the plugin once:
+
+```bash
+claude plugin install php-mvc@php-mvc --scope project
+```
+
+`claude plugin marketplace add aseguragonzalez/php-mvc --scope project` writes the marketplace entry for you. The skill
+reads the docs from the installed package, so they match the version the repository depends on.
+
 ## Development
 
 ### Dev container

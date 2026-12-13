@@ -1,0 +1,16 @@
+{
+  "metadata": {
+    "description": "Claude Code plugins for projects built on aseguragonzalez/php-mvc"
+  },
+  "name": "php-mvc",
+  "owner": {
+    "name": "aseguragonzalez"
+  },
+  "plugins": [
+    {
+      "description": "Points Claude to the php-mvc guides installed in vendor/ and to the create-app scaffold when it adds routes, controllers, views, middleware, authentication, migrations or background tasks",
+      "name": "php-mvc",
+      "source": "./claude-plugin"
+    }
+  ]
+}
