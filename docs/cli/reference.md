@@ -1,6 +1,6 @@
 # CLI Reference
 
-The `mvc` binary provides scaffolding, code generation, and development tooling. Run it via `vendor/bin/mvc`.
+The `mvc` binary provides scaffolding, code generation, and development tooling. Run it from the project root via `vendor/bin/mvc`; `vendor/bin/mvc <command> --help` prints a command's options. Pass `--path`/`--app-path` explicitly: with the default `.`, `migrations:enable` and `initialize-background-tasks` write a wrong autoload path ([#111](https://github.com/aseguragonzalez/php-mvc/issues/111)).
 
 ## App scaffolding
 
@@ -16,9 +16,9 @@ vendor/bin/mvc create-app <path> --name=<AppName> --namespace=<Namespace>
 |--------|----------|-------------|
 | `<path>` | Yes | Target directory for the new app. |
 | `--name` | Yes | App class name (e.g. `MyApp`). Used for generated class names. |
-| `--namespace` | Yes | PHP namespace (e.g. `App\\MyApp`). |
+| `--namespace` | Yes | PHP namespace (e.g. `'App\MyApp'`). |
 
-Generates: folder structure, `mvc.config.json`, `{Name}App.php`, `{Name}Bootstrap.php`, i18n file, and asset directories.
+Generates `index.php`, `.htaccess`, `{Name}App.php`, `{Name}Bootstrap.php`, `{Name}Settings.php`, `mvc.config.json`, `Controllers/` (`HomeController`, `RouterBuilder`), `Models/`, `Views/` (layout, home page, 401/403/404/500 pages) and `assets/` (i18n, scripts, styles). Fails if the directory isn't empty or no parent directory has a `composer.json`. See the [Quickstart](../getting-started/quickstart.md) for the packages the generated files need.
 
 ---
 
@@ -37,7 +37,7 @@ vendor/bin/mvc migrations:enable [--path=<app-dir>] [--folder=<folder>]
 | `--path` | `.` | MVC app root (contains `index.php` + `mvc.config.json`). |
 | `--folder` | `Migrations` | Migration module folder name under the app root. |
 
-Creates the migration folder structure, writes `index.php`, and sets `migrationsEnabled: true` in `mvc.config.json`.
+Creates the migration folder structure, writes `index.php`, and sets `migrationsEnabled: true` in `mvc.config.json`. Fails if the folder exists.
 
 Alias: `mvc initialize-migrations` (deprecated).
 
@@ -61,37 +61,24 @@ vendor/bin/mvc migrations:disable [--path=<app-dir>] [--remove-files] [--force]
 
 ### `mvc migrations:create`
 
-Create a new timestamped migration folder with blank forward and rollback scripts.
+Create a new timestamped migration folder with empty forward and rollback scripts.
 
 ```bash
 vendor/bin/mvc migrations:create --app-path=<app-dir>
-# or override the migrations directory directly:
+# or name the migrations directory directly:
 vendor/bin/mvc migrations:create --path=<migrations-dir>
 ```
 
 ---
 
-### `mvc migrations:run`
-
-Apply all pending migrations in chronological order.
+### `mvc migrations:run`, `mvc migrations:test`
 
 ```bash
 vendor/bin/mvc migrations:run --app-path=<app-dir>
+vendor/bin/mvc migrations:test --app-path=<app-dir> --migration=<YmdHis>
 ```
 
----
-
-### `mvc migrations:test`
-
-Test a single migration: apply → rollback → schema comparison.
-
-```bash
-vendor/bin/mvc migrations:test --app-path=<app-dir> --migration=<folder-name>
-```
-
-| Option | Description |
-|--------|-------------|
-| `--migration` | Timestamped folder name (e.g. `20260101120000`). |
+Both currently fail with `LogicException: No migration runner provided` ([#111](https://github.com/aseguragonzalez/php-mvc/issues/111)). Use `php <app-dir>/Migrations/index.php` and `php <app-dir>/Migrations/index.php --test=<YmdHis>`; see [Database Migrations](../modules/migrations.md#run-and-test).
 
 ---
 
@@ -109,7 +96,7 @@ vendor/bin/mvc auth:enable [--path=<app-dir>] [--skip-migrations]
 |--------|-------------|
 | `--skip-migrations` | Only set `authenticationEnabled: true`. No SQL files created. |
 
-Prerequisite: the migrations module must be enabled.
+Without `--skip-migrations` the migrations module must be enabled. Does nothing if authentication is already enabled.
 
 ---
 
@@ -129,11 +116,13 @@ Without `--skip-migrations`, generates a migration to drop the default auth tabl
 
 ### `mvc initialize-background-tasks`
 
-Scaffold the BackgroundTasks folder and stubs. Sets `backgroundTasksEnabled: false`.
+Scaffold `<app>/BackgroundTasks/` (`index.php`, `{Name}BackgroundTasksBootstrap.php`, `Handlers/`, `Tasks/`). Sets `backgroundTasksEnabled: false`.
 
 ```bash
-vendor/bin/mvc initialize-background-tasks [--path=<app-dir>]
+vendor/bin/mvc initialize-background-tasks --path=<app-dir> --name=<AppName> --namespace=<AppNamespace>
 ```
+
+`--name` and `--namespace` are required; the generated classes go in `<AppNamespace>\BackgroundTasks`.
 
 ---
 
@@ -149,7 +138,7 @@ vendor/bin/mvc background-tasks:enable [--path=<app-dir>] [--skip-migrations]
 |--------|-------------|
 | `--skip-migrations` | Only set `backgroundTasksEnabled: true`. Use with a custom `TaskRepository`. |
 
-Prerequisite: the migrations module must be enabled (unless `--skip-migrations`).
+Requires `initialize-background-tasks` first, and the migrations module unless `--skip-migrations`.
 
 ---
 
@@ -174,7 +163,7 @@ vendor/bin/mvc background-tasks:run [--app-path=<app-dir>] [--force] [-- <args>.
 | Option | Description |
 |--------|-------------|
 | `--app-path` | App root (default: current directory). |
-| `--force` | Run even when `backgroundTasksEnabled` is `false`. |
+| `--force` | Skip the CLI's `backgroundTasksEnabled` check. `BackgroundTasks/index.php` still exits with 1 when it is `false`. |
 | `-- <args>` | Arguments forwarded to `BackgroundTasks/index.php` (e.g. `-- --interval=60`). |
 
 ---
@@ -183,7 +172,7 @@ vendor/bin/mvc background-tasks:run [--app-path=<app-dir>] [--force] [-- <args>.
 
 ### `mvc watch-assets`
 
-Watch source files and rebuild unminified JS/CSS bundles on change (development).
+Watch source files and rebuild unminified JS/CSS bundles on change (development). On a freshly scaffolded app the sources are also the outputs; see [Asset Bundling](../modules/assets.md#scaffolded-apps).
 
 ```bash
 vendor/bin/mvc watch-assets --app-path=<app-dir>

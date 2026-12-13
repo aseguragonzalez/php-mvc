@@ -20,32 +20,33 @@ Lightweight PHP 8.4+ MVC framework for building simple web applications. Routing
 ### Install
 
 ```bash
-composer require aseguragonzalez/php-mvc
+composer require aseguragonzalez/php-mvc php-di/php-di monolog/monolog nyholm/psr7
 ```
+
+The framework requires only PSR interfaces; the files `mvc create-app` generates use PHP-DI, Monolog and Nyholm PSR-7.
 
 ### Create an app
 
 ```bash
-vendor/bin/mvc create-app ./src/MyApp --name=MyApp --namespace=App\\MyApp
+vendor/bin/mvc create-app ./src/MyApp --name=MyApp --namespace='App\MyApp'
 ```
 
-This generates the folder structure, a bootstrap file, and an `mvc.config.json` configuration file.
+This generates the front controller, the app and bootstrap classes, a home controller and views, and `mvc.config.json`. Map the namespace in `composer.json` (`"App\\MyApp\\": "src/MyApp/"`) and serve it with `php -S 127.0.0.1:8080 -t src/MyApp`. See the [Quickstart](docs/getting-started/quickstart.md).
 
 ### Enable optional modules
 
-Each module is opt-in and can be activated through the CLI:
-
 ```bash
-vendor/bin/mvc migrations:enable   # SQL migrations via timestamped scripts
-vendor/bin/mvc auth:enable         # Authentication and authorization
-vendor/bin/mvc bg-tasks:enable     # Background task processing
+vendor/bin/mvc migrations:enable --path=src/MyApp           # MySQL migrations in timestamped folders
+vendor/bin/mvc auth:enable --path=src/MyApp                 # authentication tables and flag
+vendor/bin/mvc initialize-background-tasks --path=src/MyApp --name=MyApp --namespace='App\MyApp'
+vendor/bin/mvc background-tasks:enable --path=src/MyApp     # background task queue
 ```
 
-Once enabled, each module exposes additional CLI commands (e.g. `migrations:create`, `migrations:run`). See the [CLI reference](https://aseguragonzalez.github.io/php-mvc/cli/reference/) for the full list.
+See the [CLI reference](docs/cli/reference.md) for every command and its current limitations.
 
 ## Documentation
 
-Full documentation is available at [aseguragonzalez.github.io/php-mvc](https://aseguragonzalez.github.io/php-mvc/).
+Full documentation is available at [aseguragonzalez.github.io/php-mvc](https://aseguragonzalez.github.io/php-mvc/) and in [`docs/`](docs/), which Composer also installs in `vendor/aseguragonzalez/php-mvc/docs/`.
 
 ## Development
 
@@ -93,18 +94,18 @@ Then open **http://localhost:8001/php-mvc/** in your browser. The dev container 
 ## Built with
 
 - [PHPUnit](https://phpunit.de/) ^12.5 — test suite
-- [PHPStan](https://phpstan.org/) ^2.1 — static analysis at max level
+- [PHPStan](https://phpstan.org/) ^2.4 — static analysis at max level
 - [PHP-CS-Fixer](https://cs.symfony.com/) ^3.95 — code style
 - [FakerPHP](https://fakerphp.org/) ^1.24 — test data generation
 - [vfsStream](https://github.com/bovigo/vfsStream) ^1.6 — virtual filesystem for tests
 
 ## Contributing
 
-Contributions are welcome. Please read [CONTRIBUTING.md](.github/CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](.github/CODE_OF_CONDUCT.md) before opening a pull request.
+Contributions are welcome. Please read [CONTRIBUTING.md](https://github.com/aseguragonzalez/php-mvc/blob/main/.github/CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](https://github.com/aseguragonzalez/php-mvc/blob/main/.github/CODE_OF_CONDUCT.md) before opening a pull request.
 
 ## Security
 
-See [SECURITY.md](.github/SECURITY.md) for the responsible disclosure process.
+See [SECURITY.md](https://github.com/aseguragonzalez/php-mvc/blob/main/.github/SECURITY.md) for the responsible disclosure process.
 
 ## License
 

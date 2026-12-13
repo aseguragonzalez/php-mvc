@@ -1,121 +1,87 @@
 # Request Binding
 
-Action method parameters are resolved and type-coerced automatically from the incoming request. You rarely need to touch the raw request object.
+`RequestHandler` fills each action parameter from one flat array of input, built as:
 
-## Resolution order
+1. the query string (`getQueryParams()`),
+2. overridden by the route's path parameters,
+3. overridden by the parsed body (`getParsedBody()`), **only for `POST` routes**. `PUT`, `PATCH` and `DELETE` bodies are ignored.
 
-For each parameter of a controller action, the framework checks sources in this order:
+The generated `index.php` sets the parsed body from `$_POST`, or from the JSON body when `Content-Type` starts with `application/json`.
 
-1. **Route path parameters** — extracted and typed from the URL (e.g. `{int:id}` → `int $id`).
-2. **Query string** — scalar parameters matched by name from `?key=value`.
-3. **Parsed request body** — for `POST`, `PUT`, `PATCH`, `DELETE` requests.
-4. **PSR-7 request** — if the parameter type is `ServerRequestInterface`, the request object is injected directly.
-5. **DTO / object** — any non-scalar class is treated as a request object and constructed from the flat input.
+## Parameter types
 
-## Scalar normalization
+| Parameter type | Value |
+|----------------|-------|
+| `ServerRequestInterface` | the request |
+| `int` | the input of the same name through `filter_var(FILTER_VALIDATE_INT)`, trimmed; invalid or missing → `null` |
+| `float` | same with `FILTER_VALIDATE_FLOAT` |
+| `string` | trimmed, line endings normalised to `\n`; missing → `null` |
+| any class | built from the input as a request object (below) |
+| `bool`, `array` | not supported on an action: the request fails with `Class "bool" does not exist`. Use them inside a request object. |
+| no type | `null` |
 
-All scalar values are automatically normalized:
+A missing input uses the parameter's default value. Declare a parameter nullable (`?int $page = null`) when it may be absent or invalid; a non-nullable `int` that gets `null` is a `TypeError`.
 
-| PHP type | Behavior |
-|----------|----------|
-| `string` | Trimmed. |
-| `int` | Digits-only strings cast to `int`; non-numeric input → `null`. |
-| `float` | Numeric strings cast to `float`; non-numeric → `null`. |
-| `bool` | `"1"`, `"true"`, `"on"`, `"yes"` → `true`; `"0"`, `"false"`, `"off"`, `"no"` → `false`. |
+## Request objects
 
-Returning `null` for invalid numeric input lets your action or DTO detect missing/malformed data explicitly:
-
-```php
-public function show(?int $id): ActionResponse
-{
-    if ($id === null) {
-        return $this->view(name: 'errors/not-found', statusCode: StatusCode::NotFound);
-    }
-    // ...
-}
-```
-
-## DTO binding
-
-Non-scalar parameters are constructed using named constructor arguments:
+A class parameter is constructed by matching its constructor parameters by name:
 
 ```php
-final class CreateArticleRequest
+final readonly class CreateArticleRequest
 {
     public function __construct(
-        public readonly string $title,
-        public readonly string $body,
-        public readonly int $categoryId,
+        public string $title = '',
+        public string $body = '',
+        public ?int $categoryId = null,
+        public bool $publish = false,
     ) {}
 }
 
-// Controller action:
 public function store(CreateArticleRequest $request): ActionResponse { ... }
 ```
 
-The input keys `title`, `body`, and `categoryId` (from the request body) are mapped to constructor parameters by name.
+| Constructor parameter type | Value |
+|----------------------------|-------|
+| `int`, `float`, `string` | as for action parameters (invalid → `null`) |
+| `bool` | `false` for empty, `"0"` or `"false"`; **any other value is `true`** (including `"off"` and `"no"`) |
+| `DateTime`, `DateTimeImmutable` | constructed from the string |
+| another class | built from the keys `name.field` (below) |
+| `array` | needs `#[PhpMvc\Actions\ArrayOf(Type::class)]` (below); without it, input for that key fails the request |
 
-### Dotted keys for nested objects
+A parameter with no input gets its default value, or `null` if it has none, so give every parameter a default or make it nullable. The framework doesn't validate: check the values in the request object or the action (resbooking's request objects had a `validate()` method returning an array of errors).
 
-```php
-final class AddressRequest
-{
-    public function __construct(
-        public readonly string $street,
-        public readonly string $city,
-    ) {}
-}
+### Nested objects and arrays
 
-final class ShippingRequest
-{
-    public function __construct(
-        public readonly AddressRequest $address,
-    ) {}
-}
-```
-
-HTML form fields:
-
-```html
-<input name="address.street" value="123 Main St">
-<input name="address.city" value="Springfield">
-```
-
-### Array binding
+Nested objects read flat keys with a dot, arrays read `name[index].field`:
 
 ```php
-final class BatchRequest
+use PhpMvc\Actions\ArrayOf;
+
+final readonly class ShippingRequest
 {
-    /**
-     * @param array<TagRequest> $tags
-     */
     public function __construct(
-        public readonly array $tags,
+        public ?AddressRequest $address = null,
+        #[ArrayOf(TagRequest::class)] public array $tags = [],
     ) {}
 }
 ```
 
-HTML:
-
-```html
-<input name="tags[0][name]" value="php">
-<input name="tags[1][name]" value="mvc">
+```json
+{"address.street": "Main St", "address.city": "Springfield", "tags[0].name": "php", "tags[1].name": "mvc"}
 ```
 
-The `@param array<Type>` docblock is required to infer the array element type.
+This works with a JSON body. It doesn't work with an HTML form: PHP's `$_POST` parser turns `address.street` into `address_street` and `tags[0][name]` into nested arrays, so those fields bind to nothing.
 
 ## Injecting the PSR-7 request
-
-For cases where you need the raw request (e.g. reading headers):
 
 ```php
 use Psr\Http\Message\ServerRequestInterface;
 
 public function upload(ServerRequestInterface $request): ActionResponse
 {
-    $contentType = $request->getHeaderLine('Content-Type');
+    $files = $request->getUploadedFiles();
     // ...
 }
 ```
 
-The framework detects the `ServerRequestInterface` type hint and injects the current request object directly.
+The generated `index.php` doesn't copy `$_FILES` into the request; add `->withUploadedFiles(...)` there if you need uploads.

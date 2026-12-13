@@ -92,7 +92,8 @@ habit — and remember only the **PR title** matters here, since the repo squash
 | `src/` behaviour (bug fix) | `fix:` | patch |
 | `src/` behaviour (new capability) | `feat:` | minor |
 | `src/` breaking change (renamed public class, required param added, return type changed, non-`final` → `final`, etc.) | `fix!:` / `feat!:` + `BREAKING CHANGE:` footer | major |
-| `docs/`, `README.md`, `CLAUDE.md` only | `docs:` | none |
+| `docs/**/*.md` (shipped in the Composer dist) | `fix:` | patch |
+| `README.md`, `CLAUDE.md`, files excluded from the dist (`.gitattributes`) | `docs:` | none |
 | `.github/workflows/`, CI/pipeline files | `ci:` | none |
 | `Makefile`, `composer.json` build config, `.claude/` tooling, `.devcontainer/` | `chore:` / `build:` | none |
 | Refactor with no behaviour change | `refactor:` | none |

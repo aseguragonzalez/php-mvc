@@ -50,8 +50,11 @@ Commits — this repo squash-merges, so the PR title is the only text `semantic-
 reads, and a mismatch either ships a spurious release or silently swallows one that should
 have shipped:
 
-- `fix:` / `feat:` / `feat!:` — only when `src/` behavior changed.
-- `docs:` — changes limited to `docs/`, `README.md`, or `CLAUDE.md`.
+- `fix:` / `feat:` / `feat!:` — when `src/` behavior changed.
+- `fix:` — when the shipped docs change (`docs/**/*.md`, which Composer installs in
+  `vendor/aseguragonzalez/php-mvc/docs/`), so they
+  reach consumers in a patch release.
+- `docs:` — `README.md`, `CLAUDE.md`, or files the dist excludes (see `.gitattributes`).
 - `ci:` — `.github/workflows/` or other pipeline-only changes.
 - `chore:` / `build:` — tooling, `composer.json` build config, `.claude/` scaffolding,
   `.devcontainer/`, dependency bumps with no behavior change.

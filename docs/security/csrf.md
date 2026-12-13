@@ -1,86 +1,23 @@
 # CSRF Protection
 
-The framework provides built-in Cross-Site Request Forgery protection via the `CsrfProtection` middleware.
+`PhpMvc\Middlewares\CsrfProtection` implements a double-submit cookie check. **It is not usable as shipped** ([#111](https://github.com/aseguragonzalez/php-mvc/issues/111)):
 
-## Enable
+- Its constructor is `__construct(string $cookieName, ResponseFactoryInterface $responseFactory, array $protectedMethods = ['POST', 'PUT', 'PATCH', 'DELETE'])`. An autowiring container can't supply `$cookieName`, so `$app->useCsrfProtection()` fails unless you register the middleware yourself:
 
-```php
-$app->useCsrfProtection();
-```
+    ```php
+    $container->set(CsrfProtection::class, new CsrfProtection('csrf', $container->get(ResponseFactoryInterface::class)));
+    ```
 
-Call this before `run()`.
+- When the request has no token cookie, it generates a token but adds the `Set-Cookie` header to a response it then discards. The cookie is never set, so a protected request never has a matching cookie and gets `403 Invalid CSRF token`.
 
-## How it works
+Until that is fixed, protect state-changing forms another way (e.g. `SameSite=Strict` cookies: the framework's `SetCookie::createSecureCookie()` already sets `Secure; HttpOnly; SameSite=Strict`).
 
-### Safe methods (GET, HEAD, OPTIONS)
+## Behaviour once the cookie exists
 
-A CSRF token is generated and made available for rendering in views.
+For reference, with a token cookie present:
 
-### Unsafe methods (POST, PUT, PATCH, DELETE)
+- Methods not in `$protectedMethods` pass through; the cookie's token is stored in the `RequestContext` and `CsrfProtection::getTokenFromContext(RequestContext $context): string` returns it.
+- Protected methods compare (`hash_equals`) the cookie with the body field `_csrf`, or, if that is absent, the `X-CSRF-Token` header. A mismatch returns `403` with the body `Invalid CSRF token`; the controller isn't called.
+- The token is independent of the authentication session and is never rotated.
 
-The middleware validates the CSRF token from **one** of two sources:
-
-1. **Form body field** — `_csrf`
-2. **HTTP header** — `X-CSRF-Token`
-
-If neither is present or the value doesn't match the session token, the middleware returns `403 Forbidden` with a short error message. The inner chain (controllers) is never reached.
-
-## Reading the token in controllers
-
-```php
-use PhpMvc\Middlewares\CsrfProtection;
-use PhpMvc\Requests\RequestContext;
-
-final class FormController extends Controller
-{
-    public function __construct(
-        private readonly RequestContext $context,
-    ) {}
-
-    public function create(): ActionResponse
-    {
-        $token = CsrfProtection::getTokenFromContext($this->context);
-        return $this->view(model: ['csrfToken' => $token]);
-    }
-}
-```
-
-## Adding the token to HTML forms
-
-```html
-<form method="post" action="/articles">
-    <input type="hidden" name="_csrf" value="{{model->csrfToken}}">
-
-    <label>Title</label>
-    <input type="text" name="title">
-
-    <button type="submit">Create</button>
-</form>
-```
-
-## AJAX requests
-
-For JavaScript-driven requests, read the token from a `<meta>` tag and send it as a header:
-
-```html
-<meta name="csrf-token" content="{{csrfToken}}">
-```
-
-```js
-const token = document.querySelector('meta[name="csrf-token"]').content;
-
-fetch('/api/articles', {
-    method: 'POST',
-    headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': token,
-    },
-    body: JSON.stringify({ title: 'New article' }),
-});
-```
-
-## Security notes
-
-- The token is bound to the user session. Rotating the session (e.g. on sign-in) invalidates the old token.
-- The `_csrf` body field takes precedence over the `X-CSRF-Token` header when both are present.
-- Safe methods do not consume the token; the same token is valid across multiple GET requests within a session.
+To render it, put it in the view model (`view(model: (object) ['csrfToken' => $token])`) and print `{{csrfToken}}` in a hidden `_csrf` field or a `<meta>` tag.

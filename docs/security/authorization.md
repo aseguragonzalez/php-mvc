@@ -9,7 +9,7 @@ $app->useAuthentication(); // must run before Authorization
 $app->useAuthorization();
 ```
 
-Both must be enabled together — `Authorization` reads the identity stored by `Authentication`.
+`useAuthorization()` without `useAuthentication()` adds nothing to the pipeline. Unless the app calls both, `authRequired` and `roles` are not enforced: every route is served, with the anonymous identity.
 
 ## Route security metadata
 
@@ -45,29 +45,24 @@ Route::create(
 
 ## Authorization rules
 
+For the matched route, in this order:
+
 | Condition | Result |
 |-----------|--------|
-| `authRequired: false` | Route is public; middleware passes through. |
-| `authRequired: true`, no identity in context | Redirect to `AuthSettings::signInPath` + clear auth cookie. |
-| `authRequired: true`, identity present, `roles: []` | Any authenticated user is allowed. |
-| `authRequired: true`, identity present, role match | Allowed. |
-| `authRequired: true`, identity present, no role match | `403 Forbidden`. |
+| `authRequired: true` and the identity is not authenticated | 303 redirect to `AuthSettings::$signInPath`, auth cookie removed. |
+| `roles` not empty and the identity has none of them (`Identity::getRoles()`) | `AccessDeniedException`, rendered through `ErrorSettings` (403 page in the generated bootstrap; the default mapping, 500, if unmapped). Applies even when `authRequired` is `false`, so an anonymous user gets it. |
+| otherwise | Passes to the next middleware. |
+
+`roles: []` (the default) lets through everyone `authRequired` lets through.
 
 ## Configuring the sign-in redirect
 
-Register `AuthSettings` in your composition root:
+The generated bootstrap registers:
 
 ```php
 use PhpMvc\AuthSettings;
 
-$container->set(AuthSettings::class, new AuthSettings(
-    signInPath: '/account/sign-in',
-    cookieName: 'auth', // default; override if needed
-));
+$container->set(AuthSettings::class, new AuthSettings('/accounts/sign-in', '/accounts/sign-out'));
 ```
 
-When an unauthenticated request hits a protected route, the middleware redirects to `signInPath` and clears the auth cookie.
-
-## Role model
-
-An authenticated user is allowed if their `Identity::getRoles()` intersects the route's `roles` array. An empty `roles` array means "any authenticated user."
+Signature: `AuthSettings(string $signInPath, string $signOutPath, string $cookieName = 'auth')`. The framework uses `signInPath` and `cookieName`; `signOutPath` is for your own controllers. Route the sign-in path to a public action.

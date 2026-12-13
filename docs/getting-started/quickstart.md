@@ -1,36 +1,76 @@
 # Quickstart
 
-This guide takes you from zero to a running MVC app in five steps.
+From an empty Composer project to a running app with a page of your own. Every step below was run as written.
 
-## 1. Scaffold the app
+## 1. Install
 
 ```bash
-vendor/bin/mvc create-app ./src/MyApp --name=MyApp --namespace=App\\MyApp
+composer require aseguragonzalez/php-mvc php-di/php-di monolog/monolog nyholm/psr7
 ```
 
-This generates:
+The framework itself only requires PSR interfaces. The files `mvc create-app` generates import PHP-DI (container), Monolog (logger) and Nyholm PSR-7 (PSR-17 factories), so install them too, or replace them in the generated bootstrap.
+
+## 2. Scaffold the app
+
+```bash
+vendor/bin/mvc create-app ./src/MyApp --name=MyApp --namespace='App\MyApp'
+```
+
+The target directory must be empty or missing, and a `composer.json` must exist in it or a parent directory. Map the namespace in `composer.json` and regenerate the autoloader:
+
+```json
+"autoload": {
+    "psr-4": {
+        "App\\MyApp\\": "src/MyApp/"
+    }
+}
+```
+
+```bash
+composer dump-autoload
+```
+
+Generated files:
 
 ```
 src/MyApp/
+├── index.php                 # front controller: builds the container, the PSR-7 request, emits the response
+├── .htaccess                 # Apache: static assets served directly, everything else to index.php
+├── MyAppApp.php              # extends MvcWebApp; router() returns RouterBuilder::build()
+├── MyAppBootstrap.php        # composition root: settings, logger, PSR-17 factory, lazy PDO
+├── MyAppSettings.php         # database settings (MySQL DSN)
+├── mvc.config.json           # feature flags and asset paths
 ├── Controllers/
+│   ├── HomeController.php    # index() action + static getRoutes()
+│   └── RouterBuilder.php     # collects every controller's getRoutes()
+├── Models/
 ├── Views/
-├── assets/
-│   ├── i18n/
-│   │   └── en.json
-│   ├── scripts/
-│   │   └── main.js
-│   └── styles/
-│       └── main.css
-├── MyAppApp.php
-├── MyAppBootstrap.php
-└── mvc.config.json
+│   ├── layout.html
+│   ├── Home/index.html
+│   └── Shared/401.html, 403.html, 404.html, 500.html
+└── assets/
+    ├── i18n/en.json
+    ├── scripts/main.js
+    └── styles/main.css
 ```
 
-- **`MyAppApp.php`** — extends `MvcWebApp`; wire routes here.
-- **`MyAppBootstrap.php`** — composition root; register settings, PDO, and services on the container.
-- **`mvc.config.json`** — feature flags and paths (see [Configuration Reference](configuration.md)).
+The app folder is the web root: `index.php` sits next to the views and assets.
 
-## 2. Define a controller
+## 3. Run it
+
+```bash
+php -S 127.0.0.1:8080 -t src/MyApp
+```
+
+`http://127.0.0.1:8080/` shows **Welcome to MyApp**; an unknown path renders `Views/Shared/404.html` with status 404. The built-in server serves existing files (the CSS and JS bundles) and sends every other path to `index.php`.
+
+No database is needed until something asks the container for `PDO`. The connection settings come from `MY_APP_DATABASE_HOST`, `MY_APP_DATABASE_NAME`, `MY_APP_DATABASE_USER` and `MY_APP_DATABASE_PASSWORD` (the prefix is the app name in upper snake case: `MyApp` → `MY_APP`), defaulting to `localhost`, `my_app`, `root` and an empty password.
+
+The layout links `/assets/styles/main.min.css` and `/assets/scripts/main.min.js`; build them with `vendor/bin/mvc create-bundle --app-path=src/MyApp` (see [Asset Bundling](../modules/assets.md)).
+
+## 4. Add a page
+
+A controller declares its own routes; `RouterBuilder` collects them. `src/MyApp/Controllers/ItemsController.php`:
 
 ```php
 <?php
@@ -39,143 +79,66 @@ declare(strict_types=1);
 
 namespace App\MyApp\Controllers;
 
-use PhpMvc\Controllers\Controller;
 use PhpMvc\Actions\Responses\ActionResponse;
-use PhpMvc\Actions\Responses\View;
-
-final class HomeController extends Controller
-{
-    public function index(): ActionResponse
-    {
-        return $this->view();
-    }
-
-    public function show(int $id): ActionResponse
-    {
-        $model = (object) ['id' => $id, 'title' => "Item {$id}"];
-        return $this->view(model: $model);
-    }
-}
-```
-
-## 3. Register routes
-
-Open `MyAppApp.php` and register routes in the `router()` method:
-
-```php
-<?php
-
-declare(strict_types=1);
-
-namespace App\MyApp;
-
-use PhpMvc\MvcWebApp;
-use PhpMvc\Routes\Router;
+use PhpMvc\Controllers\Controller;
+use PhpMvc\Routes\Path;
 use PhpMvc\Routes\Route;
 use PhpMvc\Routes\RouteMethod;
-use PhpMvc\Routes\Path;
-use App\MyApp\Controllers\HomeController;
 
-final class MyAppApp extends MvcWebApp
+final class ItemsController extends Controller
 {
-    protected function router(): Router
+    public function show(int $id): ActionResponse
     {
-        $router = new Router();
+        return $this->view(model: (object) [
+            'pageTitle' => "Item {$id}",
+            'item' => (object) ['id' => $id, 'name' => "Item <{$id}>"],
+        ]);
+    }
 
-        $router->register(Route::create(
-            RouteMethod::Get,
-            Path::create('/'),
-            HomeController::class,
-            'index',
-        ));
-
-        $router->register(Route::create(
-            RouteMethod::Get,
-            Path::create('/items/{int:id}'),
-            HomeController::class,
-            'show',
-        ));
-
-        return $router;
+    /**
+     * @return array<Route>
+     */
+    public static function getRoutes(): array
+    {
+        return [
+            Route::create(
+                method: RouteMethod::Get,
+                path: Path::create('/items/{int:id}'),
+                controller: self::class,
+                action: 'show',
+            ),
+        ];
     }
 }
 ```
 
-## 4. Create a view
-
-Create `src/MyApp/Views/Home/index.html`:
-
-```html
-<!DOCTYPE html>
-<html>
-<head><title>My App</title></head>
-<body>
-  <h1>Hello from PHP MVC</h1>
-  <a href="/items/1">View item 1</a>
-</body>
-</html>
-```
-
-And `src/MyApp/Views/Home/show.html`:
-
-```html
-<!DOCTYPE html>
-<html>
-<head><title>Item {{model->id}}</title></head>
-<body>
-  <h1>{{model->title}}</h1>
-</body>
-</html>
-```
-
-## 5. Create the entrypoint
-
-Create `public/index.php`:
+Register the routes in `Controllers/RouterBuilder.php`:
 
 ```php
-<?php
-
-declare(strict_types=1);
-
-require_once __DIR__ . '/../vendor/autoload.php';
-
-use DI\Container;
-use PhpMvc\ResponseEmitter;
-use Psr\Http\Message\ServerRequestFactoryInterface;
-use App\MyApp\MyAppApp;
-use App\MyApp\MyAppBootstrap;
-
-$container = new Container();
-MyAppBootstrap::register($container, __DIR__ . '/../');
-$app = new MyAppApp(container: $container, basePath: __DIR__ . '/../');
-
-$server = $_SERVER;
-$method = is_string($server['REQUEST_METHOD'] ?? null) ? $server['REQUEST_METHOD'] : 'GET';
-$scheme = (!empty($server['HTTPS']) && 'off' !== $server['HTTPS']) ? 'https' : 'http';
-$host = is_string($server['HTTP_HOST'] ?? $server['SERVER_NAME'] ?? null)
-    ? ($server['HTTP_HOST'] ?? $server['SERVER_NAME'])
-    : 'localhost';
-$rawUri = $server['REQUEST_URI'] ?? null;
-$uri = $scheme.'://'.$host.(is_string($rawUri) ? $rawUri : '/');
-
-/** @var ServerRequestFactoryInterface $requestFactory */
-$requestFactory = $container->get(ServerRequestFactoryInterface::class);
-$request = $requestFactory->createServerRequest($method, $uri, $server);
-
-ResponseEmitter::emit($app->handle($request));
+return new Router(routes: [
+    ...$homeRoutes,
+    ...ItemsController::getRoutes(),
+]);
 ```
 
-## 6. Run the built-in server
+`view()` without a name renders `Views/<Controller name without "Controller">/<action>.html`, here `Views/Items/show.html`:
 
-```bash
-php -S localhost:8080 -t public
+```html
+{{#layout layout:}}
+<section>
+    <h1>{{item->name}}</h1>
+    <p>#{{item->id}} {{home.welcome}}</p>
+</section>
 ```
 
-Open `http://localhost:8080` — you should see **Hello from PHP MVC**.
+The model's properties are the template's top-level names (`{{pageTitle}}` in the layout, `{{item->name}}` here) and are HTML-escaped. `{{home.welcome}}` is not in the model, so it is looked up in `assets/i18n/en.json`.
+
+`/items/7` renders `Item &lt;7&gt;`; `/items/abc` doesn't match `{int:id}` and returns the 404 page.
 
 ## Next steps
 
-- [Configuration Reference](configuration.md) — learn every `mvc.config.json` key.
-- [Routing](../web/routing.md) — typed path parameters, auth-protected routes.
-- [Views & Templates](../web/views.md) — template language reference.
+- [Configuration Reference](configuration.md) — every `mvc.config.json` key.
+- [Routing](../web/routing.md) and [Controllers](../web/controllers.md).
+- [Views & Templates](../web/views.md) — the template language.
+- [Request Binding](../web/request-binding.md) — how action parameters are filled from the request.
 - [CLI Reference](../cli/reference.md) — all `mvc` commands.

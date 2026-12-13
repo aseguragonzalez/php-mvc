@@ -1,137 +1,89 @@
 # Background Tasks
 
-The background tasks module provides a SQL-backed task queue for work that should run outside the web request — sending emails, generating reports, processing uploads, and so on.
+A MySQL-backed task queue: the web app records tasks, a separate worker process runs their handlers.
 
 ## Enable
 
-Migrations must be enabled first (the default SQL storage requires a table):
+Run from the project root and pass the app folder explicitly (the default `--path=.` writes a wrong autoload path, [#111](https://github.com/aseguragonzalez/php-mvc/issues/111)):
 
 ```bash
-vendor/bin/mvc migrations:enable --path=<app-dir>
+# 1. Scaffold <app>/BackgroundTasks/: index.php, {Name}BackgroundTasksBootstrap.php, Handlers/, Tasks/
+vendor/bin/mvc initialize-background-tasks --path=src/MyApp --name=MyApp --namespace='App\MyApp'
+
+# 2. Set backgroundTasksEnabled: true and write the migration creating `background_tasks`
+vendor/bin/mvc background-tasks:enable --path=src/MyApp [--skip-migrations]
 ```
 
-Then scaffold and enable the module:
+`--namespace` is the app's namespace; the generated classes live in `<namespace>\BackgroundTasks`. Step 2 refuses to run before step 1, and without `--skip-migrations` needs the [migrations module](migrations.md). Apply the migration with the migrations entrypoint (`php src/MyApp/Migrations/index.php`).
 
 ```bash
-# Step 1: scaffold the BackgroundTasks folder and stubs
-vendor/bin/mvc initialize-background-tasks [--path=<app-dir>]
-
-# Step 2: enable and generate the migration for background_tasks table
-vendor/bin/mvc background-tasks:enable [--path=<app-dir>] [--skip-migrations]
+vendor/bin/mvc background-tasks:disable --path=src/MyApp [--skip-migrations]
 ```
 
-| Option | Description |
-|--------|-------------|
-| `--path` | App root (default: current directory). |
-| `--skip-migrations` | Only set `backgroundTasksEnabled: true`. Use when providing a custom `TaskRepository`. |
-
-Apply the generated migration:
-
-```bash
-vendor/bin/mvc migrations:run --app-path=<app-dir>
-```
-
-## Disable
-
-```bash
-vendor/bin/mvc background-tasks:disable [--path=<app-dir>] [--skip-migrations]
-```
-
-Without `--skip-migrations`, a new migration is generated to drop the `background_tasks` table. Run `migrations:run` to apply it.
+Sets the flag to `false`; without `--skip-migrations` it writes a migration that drops `background_tasks`.
 
 ## Environment variables
 
-The generated bootstrap registers database and logging from environment variables:
+The generated worker bootstrap reads, with the app name in upper snake case as prefix (`MyApp` → `MY_APP`):
 
-| Variable | Description |
-|----------|-------------|
-| `BACKGROUND_TASKS_DATABASE_HOST` | Database host. |
-| `BACKGROUND_TASKS_DATABASE_NAME` | Database name. |
-| `BACKGROUND_TASKS_DATABASE_USER` | Database user. |
-| `BACKGROUND_TASKS_DATABASE_PASSWORD` | Database password. |
-| `BACKGROUND_TASKS_LOG_LEVEL` | PSR-3 log level (e.g. `debug`, `info`, `error`). |
+| Variable | Default |
+|----------|---------|
+| `MY_APP_DATABASE_HOST` | `localhost` |
+| `MY_APP_DATABASE_NAME` | app name in snake case |
+| `MY_APP_DATABASE_USER` | `root` |
+| `MY_APP_DATABASE_PASSWORD` | empty |
+| `MY_APP_LOG_LEVEL` | `debug` |
+| `MY_APP_SERVICE_NAME`, `MY_APP_SERVICE_VERSION`, `ENVIRONMENT` | logger metadata |
 
-## Registering and processing tasks
+## Recording a task (web app)
 
-### Register a task (from a web request or another task)
+The web app needs the module's services too: call `PhpMvc\BackgroundTasks\BackgroundTasksBootstrap::configure($container)` in its bootstrap after `PDO` is registered. It binds `RegisterTask`, `TaskRepository` (SQL), `TaskBus`, `TaskHandlerRegistry` and `ProcessPendingTasks`, resolving them immediately.
 
 ```php
 use PhpMvc\BackgroundTasks\Application\RegisterTask\RegisterTask;
+use PhpMvc\BackgroundTasks\Application\RegisterTask\RegisterTaskCommand;
 
-$registerTask->execute(
-    type: 'send_welcome_email',
-    payload: ['userId' => 42, 'email' => 'user@example.com'],
-);
+$this->registerTask->execute(new RegisterTaskCommand(
+    taskType: 'send_welcome_email',
+    arguments: ['userId' => 42, 'email' => 'user@example.com'],
+));
 ```
 
-### Process tasks (worker)
+Argument keys must be non-empty strings; values scalars, `null` or nested arrays.
 
-Implement a handler for each task type in your `BackgroundTasks/` composition root:
+## Handling tasks (worker)
+
+A handler implements `PhpMvc\BackgroundTasks\Domain\TaskHandler` (`handle(Task $task): void`; `$task->arguments`, `$task->taskType`). Register it in `{Name}BackgroundTasksBootstrap::register()` **after** `BackgroundTasksBootstrap::configure($container)`, as resbooking did:
 
 ```php
-// BackgroundTasksBootstrap.php
-$taskBus->register('send_welcome_email', new SendWelcomeEmailHandler($mailer));
+use PhpMvc\BackgroundTasks\Infrastructure\MapTaskHandlerRegistry;
+
+BackgroundTasksBootstrap::configure($container);
+
+/** @var MapTaskHandlerRegistry $registry */
+$registry = $container->get(MapTaskHandlerRegistry::class);
+$registry->register('send_welcome_email', $container->get(SendWelcomeEmailHandler::class));
 ```
+
+The stub's `$handlerMap` array is not read by anything; leave it empty.
+
+Each batch takes up to 100 pending tasks. A task whose type has no handler is marked processed and dropped. A handler that throws rolls its transaction back, so the task stays pending and is retried on every batch.
 
 ## Running the worker
 
 ```bash
-vendor/bin/mvc background-tasks:run [--app-path=<app-dir>] [--force] [-- <args>...]
+php src/MyApp/BackgroundTasks/index.php                # one batch, then exit (cron)
+php src/MyApp/BackgroundTasks/index.php --interval=60  # loop, sleeping 60 s between batches
+vendor/bin/mvc background-tasks:run --app-path=src/MyApp [--force] [-- --interval=60]
 ```
 
-- `--force` — run even when `backgroundTasksEnabled` is `false`.
-- Arguments after `--` are forwarded to `BackgroundTasks/index.php`.
-
-## Cron vs in-process loop
-
-```mermaid
-flowchart TD
-    subgraph "Cron / external scheduler"
-        C1["Cron triggers\nmvc background-tasks:run"] --> B1["Process one batch"]
-        B1 --> C2["Cron triggers again\nnext interval"]
-    end
-
-    subgraph "In-process loop"
-        L1["Start worker\n--interval=60"] --> L2["Process batch"]
-        L2 --> L3["Sleep 60s"]
-        L3 --> L2
-        L3 -->|SIGINT / SIGTERM| L4["Graceful shutdown\nafter current batch"]
-    end
-```
-
-**Cron mode** (default): each invocation processes one batch and exits. Schedule with `crontab` or a job scheduler.
-
-**Loop mode**: pass `--interval=<seconds>` to the entrypoint (via `-- --interval=60`) or set `backgroundTasksPollIntervalSeconds` in `mvc.config.json`. The process loops indefinitely, sleeping between batches. On POSIX systems with `pcntl`, `SIGINT`/`SIGTERM` trigger a graceful shutdown after the current batch completes.
+`index.php` exits with 1 when `backgroundTasksEnabled` is `false`; `--force` only skips the CLI's own check, so it doesn't help. `backgroundTasksPollIntervalSeconds` in `mvc.config.json` is not read: use `--interval`. In loop mode, with the `pcntl` extension, `SIGINT`/`SIGTERM` stop the worker after the current batch.
 
 ## Custom `TaskRepository`
 
-To use a different storage backend (Redis, a cloud queue, etc.):
-
-1. Enable without migrations:
-
-    ```bash
-    vendor/bin/mvc background-tasks:enable --skip-migrations
-    ```
-
-2. Implement `TaskRepository`:
-
-    ```php
-    use PhpMvc\BackgroundTasks\Domain\TaskRepository;
-
-    final class RedisTaskRepository implements TaskRepository
-    {
-        // ...
-    }
-    ```
-
-3. Register in the BackgroundTasks composition root instead of the default SQL wiring:
-
-    ```php
-    $container->set(TaskRepository::class, RedisTaskRepository::class);
-    ```
+`PhpMvc\BackgroundTasks\Domain\Repositories\TaskRepository`: `save(Task $task): void`, `findPending(int $limit): array`. `BackgroundTasksBootstrap::configure()` binds the SQL repository and immediately builds `RegisterTask` and `ProcessPendingTasks` with it, overwriting a `TaskRepository` bound before the call ([#111](https://github.com/aseguragonzalez/php-mvc/issues/111)). A custom repository therefore needs its own wiring of `RegisterTaskHandler` and `ProcessPendingTasksHandler` instead of `configure()`.
 
 ## Related documentation
 
-- [Database Migrations](migrations.md) — prerequisite for default SQL storage.
-- [CLI Reference](../cli/reference.md) — all background-tasks command flags.
-- [Identity Manager](../security/identity-manager.md) — example of using background tasks for challenge notifications.
+- [Database Migrations](migrations.md).
+- [Identity Manager](../security/identity-manager.md) — challenge notifications as background tasks.

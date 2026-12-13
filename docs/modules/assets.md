@@ -8,7 +8,7 @@ The CLI can merge and optionally minify your app's JavaScript and CSS source fil
 
 | Key | Default | Description |
 |-----|---------|-------------|
-| `jsAssetsPath` | `./assets/scripts` | Directory where JS bundles are written. |
+| `jsAssetsPath` | `./assets/scripts` | Directory where JS bundles are written; also their URL path. |
 | `cssAssetsPath` | `./assets/styles` | Directory where CSS bundles are written. |
 | `mainJsBundler` | `main.min.js` | Minified JS bundle (production). Reference in layouts. |
 | `mainCssBundler` | `main.min.css` | Minified CSS bundle (production). |
@@ -77,25 +77,18 @@ flowchart LR
 
 ## Serving bundles in HTML
 
-Your layout template references the bundle filenames via the `UiAssetsSettings` context values:
+The generated bootstrap registers `UiAssetsSettings::fromConfig($config)`, and `HtmlViewEngine` adds its values to every view model. The generated layout uses them:
 
 ```html
-<link rel="stylesheet" href="/{{mainCssBundler}}">
-<!-- ... -->
-<script src="/{{mainJsBundler}}"></script>
+<link rel="stylesheet" type="text/css" href="{{cssAssetsPathUrl}}/{{mainCssBundler}}" />
+<script src="{{jsAssetsPathUrl}}/{{mainJsBundler}}"></script>
 ```
 
-When `useDevAssets: true`, the template variables resolve to `devMainCssBundler`/`devMainJsBundler`. When `false`, they resolve to the minified names.
+`cssAssetsPathUrl`/`jsAssetsPathUrl` are `cssAssetsPath`/`jsAssetsPath` as URL paths (`./assets/styles` → `/assets/styles`). With `useDevAssets: true`, `mainCssBundler`/`mainJsBundler` hold the dev file names.
 
 ## Scaffolded apps
 
-Running `mvc create-app` generates:
-
-- `assets/scripts/main.js` — empty JS entry point.
-- `assets/styles/main.css` — empty CSS entry point.
-- A default `assetRoutes` entry pointing at these files.
-
-So `mvc watch-assets` and `mvc create-bundle` work out of the box after scaffolding.
+`mvc create-app` writes `assets/scripts/main.js`, `assets/styles/main.css` and an `assetRoutes` group listing them. `mvc create-bundle` works on it as generated. `mvc watch-assets` doesn't: the sources `assets/scripts/main.js` and `assets/styles/main.css` are also the dev bundle outputs (`jsAssetsPath` + `devMainJsBundler`), so the watcher appends the bundle to its own source on every tick ([#111](https://github.com/aseguragonzalez/php-mvc/issues/111)). Before watching, rename the sources (e.g. `assets/scripts/app.js`, `assets/styles/app.css`) and update `assetRoutes`, or change `devMainJsBundler`/`devMainCssBundler`.
 
 ## Related documentation
 
