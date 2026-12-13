@@ -1,121 +1,81 @@
 # Database Migrations
 
-The migrations module provides SQL schema versioning with timestamped migration folders, forward and rollback scripts, database backups, and schema comparison for testing.
+Timestamped folders of MySQL scripts with rollback scripts, applied by a small entrypoint the CLI generates. `migrations:test` also checks that a rollback restores the schema.
 
 ## Enable
 
-From the app root (where `index.php` and `mvc.config.json` live):
+Run from the project root and pass the app folder explicitly:
 
 ```bash
-vendor/bin/mvc migrations:enable [--path=<app-dir>] [--folder=<module-folder>]
+vendor/bin/mvc migrations:enable --path=src/MyApp [--folder=Migrations]
 ```
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `--path` | current directory | MVC app root containing `index.php` and `mvc.config.json`. |
-| `--folder` | `Migrations` | Name of the migration module folder under the app root. |
+| `--path` | `.` | App root (contains `index.php` and `mvc.config.json`). With the default `.`, the generated `index.php` gets a wrong autoload path ([#111](https://github.com/aseguragonzalez/php-mvc/issues/111)); pass the path. |
+| `--folder` | `Migrations` | Module folder under the app root; keep it one level deep (the entrypoint takes `dirname(__DIR__)` as the app root). |
 
-This creates `<app>/<folder>/migrations/`, writes `<app>/<folder>/index.php`, and sets `migrationsFolderPath` and `migrationsEnabled: true` in `mvc.config.json`.
+It fails if the folder already exists. It creates `<app>/<folder>/migrations/`, writes `<app>/<folder>/index.php`, and sets `migrationsFolderPath` and `migrationsEnabled: true`.
 
 ## Disable
 
 ```bash
-vendor/bin/mvc migrations:disable [--path=<app-dir>] [--remove-files] [--force]
+vendor/bin/mvc migrations:disable --path=src/MyApp [--remove-files --force]
 ```
 
-Sets `migrationsEnabled: false` and clears `migrationsFolderPath`. By default **no files are deleted**.
+Sets `migrationsEnabled: false` and clears `migrationsFolderPath`. Files stay unless you pass both `--remove-files` and `--force`.
 
-- `--remove-files` — delete the migration module directory from disk. Must be combined with `--force`.
+## Layout
 
-## Folder layout
-
-```mermaid
-graph LR
-    App["app/\nindex.php\nmvc.config.json"]
-    Mod["Migrations/\nindex.php"]
-    MDir["migrations/"]
-    M1["20260101120000/\n0001_migration.sql\n0001_migration.rollback.sql"]
-    M2["20260201090000/\n0001_migration.sql\n0001_migration.rollback.sql"]
-
-    App --> Mod --> MDir --> M1
-    MDir --> M2
+```
+<app>/Migrations/
+├── index.php
+└── migrations/
+    ├── 20260101120000/
+    │   ├── 0001_migration.sql
+    │   └── 0001_migration.rollback.sql
+    └── 20260201090000/
+        └── ...
 ```
 
-Each migration is a timestamped folder (`YYYYMMDDhhmmss`) containing:
-
-- `0001_migration.sql` — forward script (applied with `mvc migrations:run`).
-- `0001_migration.rollback.sql` — rollback script (applied to reverse the migration).
-
-## Environment variables
-
-The migration runner reads database settings from environment variables:
-
-| Variable | Description |
-|----------|-------------|
-| `MIGRATIONS_DATABASE_HOST` | Database host. |
-| `MIGRATIONS_DATABASE_NAME` | Database name. |
-| `MIGRATIONS_DATABASE_USER` | Database user. |
-| `MIGRATIONS_DATABASE_PASSWORD` | Database password. |
-
-Set these before running migration commands.
+Each `YmdHis` folder is one migration. Every `*.sql` file whose name doesn't end in `rollback.sql` is a forward script, run in file-name order; the rollback scripts undo them.
 
 ## Create a migration
 
 ```bash
-vendor/bin/mvc migrations:create --app-path=<app-dir>
+vendor/bin/mvc migrations:create --app-path=src/MyApp     # or --path=<migrations-dir>
 ```
 
-Creates a new timestamped folder under `migrations/` with blank forward and rollback scripts. Edit them to add your DDL.
+Creates a new timestamped folder with an empty forward and rollback script. Two generators in the same second (e.g. `auth:enable` then `background-tasks:enable`) collide on the folder name and the second fails; run it again a second later.
 
-Override the migrations directory if needed (bypasses `mvc.config.json`):
+## Run and test
+
+`mvc migrations:run` and `mvc migrations:test` currently always fail with `LogicException: No migration runner provided` ([#111](https://github.com/aseguragonzalez/php-mvc/issues/111)). Run the generated entrypoint directly:
 
 ```bash
-vendor/bin/mvc migrations:create --path=<migrations-dir>
+php src/MyApp/Migrations/index.php                          # apply pending migrations
+php src/MyApp/Migrations/index.php --test=20260101120000    # test one migration
 ```
 
-## Run pending migrations
+The entrypoint exits with 1 if `migrationsEnabled` is `false`. It connects with:
 
-```bash
-vendor/bin/mvc migrations:run --app-path=<app-dir>
-```
+| Variable | Default |
+|----------|---------|
+| `MIGRATIONS_DATABASE_HOST` | `localhost` |
+| `MIGRATIONS_DATABASE_NAME` | `migrations` |
+| `MIGRATIONS_DATABASE_USER` | `migrations` |
+| `MIGRATIONS_DATABASE_PASSWORD` | empty |
 
-Applies all unapplied forward scripts in chronological order. The module records which migrations have been applied.
+**Run** applies every migration folder not yet recorded in the table `migrations_history` and records its scripts (`migration`, `filename`, `created_at`). The framework doesn't create that table and ships no schema for it: create it yourself with those three columns. The insert uses `ON DUPLICATE KEY UPDATE`, so a unique key on (`migration`, `filename`) keeps it free of duplicates. At the first failing script it stops, runs the rollback scripts of what that migration had applied, and swallows the error: the exit code is 0 and the generated entrypoint logs to a `NullLogger`. Check the history table after running.
 
-## Test a migration
+**Test** dumps the schema (`mysqldump --no-data`, so the `mysql` client tools must be installed), restores it into a temporary database, applies the migration, rolls it back and compares the schema with the starting one.
 
-Runs apply → rollback → schema comparison for a single migration folder:
+## Practices
 
-```bash
-vendor/bin/mvc migrations:test --app-path=<app-dir> --migration=<folder-name>
-```
-
-`<folder-name>` is the timestamped folder name (e.g. `20260101120000`). The test verifies that applying and rolling back the migration leaves the schema in its original state.
-
-## Migration apply flow
-
-```mermaid
-flowchart TD
-    Start["mvc migrations:run"]
-    Backup["Backup database schema"]
-    Pending["Find unapplied migrations\n(sorted by timestamp)"]
-    Apply["Apply forward script\n0001_migration.sql"]
-    Record["Record migration as applied"]
-    Done["All migrations applied"]
-
-    Start --> Backup --> Pending --> Apply --> Record
-    Record -->|more pending| Apply
-    Record -->|none left| Done
-```
-
-## Best practices
-
-- **Write rollback scripts** — every forward script should have a matching rollback. This enables `migrations:test` and safe production rollbacks.
-- **One concern per migration** — create a new timestamped folder for each schema change. Avoid combining unrelated DDL in one migration.
-- **Test before deploying** — run `migrations:test` on all new migrations in CI before applying to production.
-- **Never edit applied migrations** — once a migration has been applied to any environment, treat it as immutable. Create a new migration to amend it.
+- Write a rollback script for every forward script; `--test` depends on it.
+- One concern per migration; never edit a migration once applied anywhere.
 
 ## Related documentation
 
-- [CLI Reference](../cli/reference.md) — all migration command flags.
-- [Background Tasks](background-tasks.md) — background tasks depend on migrations for the default SQL table.
-- [Authentication](../security/authentication.md) — `mvc auth:enable` generates auth migrations.
+- [CLI Reference](../cli/reference.md).
+- [Background Tasks](background-tasks.md) and [Authentication](../security/authentication.md) — both generate migrations.

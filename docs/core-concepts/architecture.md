@@ -47,7 +47,7 @@ graph LR
     SQL -->|implements| I
 ```
 
-Register the SQL implementations in your container with a single call (e.g. `Security\Dependencies::configure($container)`), or bind your own implementations if you use a different storage backend.
+Register the SQL implementations in your container with one call (`PhpMvc\Security\Dependencies::configure($container)`, `PhpMvc\BackgroundTasks\BackgroundTasksBootstrap::configure($container)`), or bind your own implementations. Both resolve their services immediately, so register what they depend on (`PDO`, and for Security `AuthSettings` and a `ChallengeNotificator`) first.
 
 ## PSR compliance
 
@@ -63,21 +63,20 @@ The framework depends only on the PSR interface packages (`psr/*`). You choose t
 
 ## Namespace structure
 
-```
-PhpMvc\
-├── Web\            — HTTP layer (routing, controllers, views, middleware)
-├── Functional\
-│   └── Security\   — auth use cases, identity, sessions
-├── Apps\
-│   ├── Migrations\         — database migrations
-│   └── BackgroundTasks\    — queued task processing
-├── Cli\            — scaffolding commands
-└── DevTools\       — JS/CSS asset builders
-```
+`composer.json` maps `PhpMvc\` to several `src/` folders, so the folder names don't appear in the namespaces:
+
+| Folder | Namespaces (examples) |
+|--------|-----------------------|
+| `src/` | `PhpMvc\AuthSettings`, `PhpMvc\ErrorSettings`, `PhpMvc\ErrorMapping`, `PhpMvc\HtmlViewEngineSettings`, `PhpMvc\MutableContainerInterface` |
+| `src/Web/` | `PhpMvc\MvcWebApp`, `PhpMvc\ResponseEmitter`, `PhpMvc\LanguageSettings`, `PhpMvc\UiAssetsSettings`, `PhpMvc\Routes\*`, `PhpMvc\Controllers\Controller`, `PhpMvc\Actions\*`, `PhpMvc\Middlewares\*`, `PhpMvc\Requests\*`, `PhpMvc\Responses\*`, `PhpMvc\Views\*`, `PhpMvc\Config\MvcConfig` |
+| `src/Functional/` | `PhpMvc\Security\*`, `PhpMvc\Files\*`, `PhpMvc\LoggerSettings` |
+| `src/Apps/` | `PhpMvc\Migrations\*`, `PhpMvc\BackgroundTasks\*` |
+| `src/Cli/` | `PhpMvc\Commands\*` (the `mvc` binary) |
+| `src/DevTools/` | `PhpMvc\Tools\*` (asset builders) |
 
 ## Design principles
 
-- **Security by default** — inputs are normalized and HTML-escaped; CSRF protection is opt-in but trivial to enable.
+- **Escaped output** — `{{...}}` model values are HTML-escaped; `{{{...}}}` and i18n values are not.
 - **Predictable behavior** — strong typing for action parameters and DTOs; no magic globals.
 - **Simple integration** — everything wires through `MvcWebApp` and the PSR-11 container.
-- **No hidden state** — middlewares and services are registered explicitly in the composition root before `run()`.
+- **Explicit wiring** — middlewares and services are registered in the composition root before `handle()`.

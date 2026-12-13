@@ -14,6 +14,7 @@ sequenceDiagram
     participant CSRF as CsrfProtection
     participant Auth as Authentication
     participant Authz as Authorization
+    participant Cu as Custom middlewares
     participant RH as RequestHandler
     participant C as Controller
 
@@ -25,12 +26,14 @@ sequenceDiagram
     Loc->>CSRF: handle(request) [optional]
     CSRF->>Auth: handle(request) [optional]
     Auth->>Authz: handle(request) [optional]
-    Authz->>RH: handle(request)
+    Authz->>Cu: handle(request) [addMiddleware]
+    Cu->>RH: handle(request)
     RH->>RH: Router::get() — match route
     RH->>RH: ActionParameterBuilder — bind params
     RH->>C: invoke action
     C-->>RH: ActionResponse
-    RH-->>Authz: PSR-7 Response
+    RH-->>Cu: PSR-7 Response
+    Cu-->>Authz: PSR-7 Response
     Authz-->>Auth: PSR-7 Response
     Auth-->>CSRF: PSR-7 Response
     CSRF-->>Loc: PSR-7 Response
@@ -44,46 +47,48 @@ sequenceDiagram
 
 ### 1. Entrypoint (`index.php`)
 
-Your composition root registers all services on the PSR-11 container, constructs the `ServerRequestInterface` from PHP globals, and passes it to `MvcWebApp::handle()`. Everything the middlewares and controllers need must already be in the container at this point. Once `handle()` returns, the entrypoint emits the response via `ResponseEmitter::emit()`.
+The front controller registers the services on the container (the generated `{Name}Bootstrap::register()`), builds the `ServerRequestInterface` from PHP globals, calls `$app->handle($request)` and emits the result with `ResponseEmitter::emit()`.
 
 ### 2. `MvcWebApp::handle()`
 
-Implements `Psr\Http\Server\RequestHandlerInterface`. Wires the middleware pipeline and delegates the incoming request to it, returning the `ResponseInterface` produced by the pipeline.
+On every call it creates a new `RequestContext` holding an anonymous identity, stores it in the container and as the request attribute `RequestContext::class`, registers the router, view engine and request handler, and builds the middleware chain. `ResponseFactoryInterface` must already be in the container.
 
-### 3. `ErrorHandling` middleware
+### 3. `ErrorHandling`
 
-Wraps the entire remaining chain. Any uncaught exception is converted into an HTTP error response. The browser always receives a well-formed response even on fatal errors.
+Always outermost. Catches any `Throwable` from the inner chain, logs it, and renders the `ErrorMapping` registered in `ErrorSettings::$errorsMapping` for the exception's exact class (`get_class()`; parent classes don't match), or `errorsMappingDefaultValue`. The mapping's `templateName` is rendered as a view with the mapping as model (`{{pageTitle}}`, `{{statusCode}}`).
 
-### 4. `Localization` middleware
+### 4. `Localization`
 
-Detects the request locale from `Accept-Language` or a cookie. The view engine uses this locale to resolve i18n keys automatically.
+Picks the language from the language cookie (`LanguageSettings::$cookieName`, default `lang`), else the first `Accept-Language` entry that exactly matches `LanguageSettings::$languages`, else `defaultValue`. Stores it in `RequestContext` and sets the cookie and `Content-Language`. A `POST` to `LanguageSettings::$setUrl` (default `/set-language`) with a `language` field sets the cookie and redirects (302) to the `Referer`.
 
-### 5. `CsrfProtection` middleware _(optional)_
+### 5. `CsrfProtection` _(opt-in)_
 
-Enabled via `$app->useCsrfProtection()`. Generates and validates CSRF tokens. Returns `403 Forbidden` if a state-changing request (`POST`, `PUT`, `PATCH`, `DELETE`) arrives without a valid token.
+Enabled with `$app->useCsrfProtection()`. Currently not usable; see [CSRF Protection](../security/csrf.md).
 
-### 6. `Authentication` middleware _(optional)_
+### 6. `Authentication` _(opt-in)_
 
-Enabled via `$app->useAuthentication()`. Reads the auth cookie and loads the user identity. Does not block unauthenticated requests — that is `Authorization`'s job.
+Enabled with `$app->useAuthentication()`. Reads the auth cookie (`AuthSettings::$cookieName`, default `auth`) and asks `IdentityManager::getIdentity()` for the identity. An expired or unknown session redirects (303) to `AuthSettings::$signInPath` and removes the cookie, on any route.
 
-### 7. `Authorization` middleware _(optional)_
+### 7. `Authorization` _(opt-in)_
 
-Enabled via `$app->useAuthorization()`. Checks `authRequired` and `roles` on the matched route. Redirects unauthenticated users to the sign-in page. Returns `403 Forbidden` for authenticated users lacking the required role.
+Enabled with `$app->useAuthorization()`, and only added when `useAuthentication()` is also called. Checks the matched route's `authRequired` and `roles`; see [Authorization](../security/authorization.md).
 
-### 8. Request handler
+### 8. Custom middlewares
 
-Matches the route, binds typed action parameters from path segments, query string, and request body, then invokes the controller action and converts its response to HTTP.
+Added with `$app->addMiddleware(SomeMiddleware::class)`, resolved from the container, run in registration order.
 
-### 9. Response propagation
+### 9. `RequestHandler`
 
-Each middleware may add headers on the way back out (e.g. auth session refresh). `MvcWebApp::handle()` returns the final `ResponseInterface` to the entrypoint, which emits status code, headers, and body via `ResponseEmitter::emit()`.
+Matches the route (`RouteDoesNotFoundException` when none matches), binds the action parameters (see [Request Binding](../web/request-binding.md)), resolves the controller from the container, calls the action and turns its `ActionResponse` into a PSR-7 response.
+
+### 10. Response
+
+The response travels back out through the middlewares, which may add headers (`Content-Language`, cookies), and `index.php` emits it.
 
 ## Adding custom middleware
-
-Custom middlewares run inside the fixed outer chain (after `Localization`, before `RequestHandler`):
 
 ```php
 $app->addMiddleware(MyRateLimitMiddleware::class);
 ```
 
-See [Middleware](../web/middleware.md) for the full `MiddlewareInterface` contract.
+See [Middleware](../web/middleware.md).

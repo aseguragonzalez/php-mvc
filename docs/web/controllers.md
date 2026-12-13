@@ -1,6 +1,6 @@
 # Controllers
 
-Controllers are regular PHP classes that handle an HTTP action and return an `ActionResponse`. They are resolved from the PSR-11 container, so constructor injection works out of the box.
+A controller extends `PhpMvc\Controllers\Controller`; its public action methods return an `ActionResponse`. Controllers are resolved from the container on each request, so constructor injection works.
 
 ## Defining a controller
 
@@ -11,117 +11,80 @@ declare(strict_types=1);
 
 namespace App\MyApp\Controllers;
 
-use PhpMvc\Controllers\Controller;
 use PhpMvc\Actions\Responses\ActionResponse;
-use PhpMvc\Actions\Responses\View;
-use PhpMvc\Actions\Responses\RedirectTo;
-use PhpMvc\Actions\Responses\LocalRedirectTo;
+use PhpMvc\Controllers\Controller;
 
 final class ArticleController extends Controller
 {
     public function __construct(
         private readonly ArticleRepository $articles,
-    ) {}
+    ) {
+        parent::__construct();
+    }
 
     public function index(): ActionResponse
     {
-        $articles = $this->articles->findAll();
-        return $this->view(model: (object) ['articles' => $articles]);
+        return $this->view(model: (object) ['articles' => $this->articles->findAll()]);
     }
 
     public function show(int $id): ActionResponse
     {
-        $article = $this->articles->findById($id);
-        return $this->view(model: $article);
+        return $this->view(model: $this->articles->findById($id));
     }
 
-    public function store(ArticleRequest $request): ActionResponse
+    public function store(CreateArticleRequest $request): ActionResponse
     {
-        $this->articles->save($request);
-        return $this->redirectToAction('index');
+        $id = $this->articles->add($request->title, $request->body);
+
+        return $this->redirectToAction('show', args: (object) ['id' => $id]);
     }
 }
 ```
 
-## `ActionResponse` subtypes
+A constructor must call `parent::__construct()`: the base class initialises the response headers there, and `view()` / `redirectToAction()` fail with "Typed property ... `$headers` must not be accessed before initialization" otherwise.
 
-### `View`
+## Responses
 
-Renders an HTML template. The view path is resolved relative to the configured views directory.
+`Controller` has these protected helpers:
 
-```php
-// Renders Views/Article/index.html (convention: ControllerName/action)
-return $this->view();
+| Helper | Response | Status |
+|--------|----------|--------|
+| `view(?string $name = null, ?object $model = null, StatusCode $statusCode = StatusCode::Ok)` | `View` | given (200) |
+| `redirectToAction(string $action, ?string $controller = null, ?object $args = null)` | `LocalRedirectTo` | 303 See Other |
+| `redirectTo(string $url, ?array $args = [])` | `RedirectTo` | 302 Found |
+| `addHeader(Header $header)` | adds a header (e.g. `SetCookie`) to the responses the controller returns afterwards | |
 
-// Explicit path (no .html extension)
-return $this->view(name: 'Article/list');
+### `view()`
 
-// Pass a model
-return $this->view(model: $article);
-```
-
-The `Controller::view()` helper infers the view path from the calling class and method name when not given explicitly.
-
-### `RedirectTo`
-
-Redirects to an absolute URL (http/https only):
+Renders `Views/<controller>/<name>.html`, where `<controller>` is the class's short name without `Controller` and `<name>` defaults to the calling action's name.
 
 ```php
-return RedirectTo::create(url: 'https://example.com/external');
-return RedirectTo::create(url: 'https://example.com/new-path', args: ['ref' => 'old']);
+return $this->view();                                   // Views/Article/index.html from index()
+return $this->view('list', model: $page);               // Views/Article/list.html
+return $this->view(model: $page, statusCode: StatusCode::NotFound);
 ```
 
-The status code is always `302 Found`.
+`name` is relative to the controller's folder: `view('Shared/404')` looks for `Views/Article/Shared/404.html`. To render another folder's template, construct the response yourself: `new View('Shared/404', $model)` (`PhpMvc\Actions\Responses\View`, path relative to `Views/`, no extension).
 
-### `LocalRedirectTo`
+`model` must be an object (an array is a `TypeError`); use `(object) [...]` or a class. Its properties are the template's top-level names; see [Views & Templates](views.md).
 
-Redirects to another controller/action within the same app. The URL is resolved automatically — you never hardcode paths.
-
-Use the `redirectToAction()` helper from `Controller`:
+### `redirectToAction()`
 
 ```php
-// Same controller, no args
-return $this->redirectToAction('index');
-
-// Different controller, with args
-return $this->redirectToAction(
-    action: 'show',
-    controller: ArticleController::class,
-    args: (object) ['id' => $newId],
-);
+return $this->redirectToAction('index');                                     // same controller
+return $this->redirectToAction('show', ArticleController::class, (object) ['id' => $id]);
 ```
 
-Or call `LocalRedirectTo::create()` directly when outside a controller:
+The URL is built from the target route: `args` fill the path parameters, the rest become the query string. `LocalRedirectTo::create()` throws `\InvalidArgumentException` if the controller or action doesn't exist or a required action parameter is missing from `args`; the request handler throws `\RuntimeException` if no route points at that action. The `Location` header is the request's `Origin` header (or `RequestHandler`'s `$defaultHost`, empty by default) followed by the path.
+
+### `redirectTo()`
 
 ```php
-return LocalRedirectTo::create(
-    action: 'show',
-    controller: ArticleController::class,
-    args: (object) ['id' => $newId],
-);
+return $this->redirectTo('https://example.com/new-path', ['ref' => 'old']);
 ```
 
-## Wiring to routes
+Only absolute `http`/`https` URLs; anything else throws `\InvalidArgumentException`.
 
-Controllers are referenced by their fully-qualified class name in `Route::create()`. There is no annotation magic — the link between a route and a controller is explicit:
+## Action parameters
 
-```php
-Route::create(
-    RouteMethod::Get,
-    Path::create('/articles/{int:id}'),
-    ArticleController::class, // FQCN
-    'show',                   // method name as string
-);
-```
-
-## Action parameter resolution
-
-Action arguments are resolved automatically from the request:
-
-1. **Route path parameters** — type-coerced from the URL.
-2. **Query string** — scalar keys mapped by parameter name.
-3. **Parsed body** — for `POST`/`PUT`/`PATCH`/`DELETE` requests.
-4. **`ServerRequestInterface`** — injected automatically if the action declares it.
-5. **DTO objects** — non-scalar parameters are constructed from request input.
-
-See [Request Binding](request-binding.md) for the full binding rules.
+Filled from the route, query string and (for `POST` only) the parsed body; a `ServerRequestInterface` parameter receives the request. See [Request Binding](request-binding.md) for the rules and their limits.

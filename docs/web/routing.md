@@ -1,69 +1,67 @@
 # Routing
 
-The routing API maps URL patterns and HTTP methods to controller actions. Routes are registered in the `router()` method of your `MvcWebApp` subclass.
+The routing API maps URL patterns and HTTP methods to controller actions. `MvcWebApp::router()` returns the `Router`. In a generated app it returns `Controllers\RouterBuilder::build()`, which collects each controller's static `getRoutes()`.
 
 ## Core classes
 
 | Class | Role |
 |-------|------|
-| `PhpMvc\Routes\Router` | Collection of routes; matches an incoming request to a `Route`. |
+| `PhpMvc\Routes\Router` | Collection of routes (`new Router(routes: [...])` or `register()`); returns the first route, in registration order, that matches the method and path. |
 | `PhpMvc\Routes\Route` | A single route: method + path + controller + action + security metadata. |
-| `PhpMvc\Routes\RouteMethod` | Enum of HTTP methods: `Get`, `Post`, `Put`, `Patch`, `Delete`, `Head`, `Options`. |
-| `PhpMvc\Routes\Path` | Compiled path pattern with typed parameter extraction. |
+| `PhpMvc\Routes\RouteMethod` | Enum of HTTP methods: `Get`, `Post`, `Put`, `Patch`, `Delete`, `Head`, `Options`, `Trace`, `Connect`. |
+| `PhpMvc\Routes\Path` | The path pattern string (`Path::create('/items/{int:id}')`). |
 
 ## Registering routes
 
+The pattern a generated app uses (and the one resbooking used): each controller declares its routes, `RouterBuilder` collects them.
+
 ```php
-use PhpMvc\Routes\Router;
+use PhpMvc\Routes\Path;
 use PhpMvc\Routes\Route;
 use PhpMvc\Routes\RouteMethod;
-use PhpMvc\Routes\Path;
 
-$router = new Router();
+final class ArticleController extends Controller
+{
+    /**
+     * @return array<Route>
+     */
+    public static function getRoutes(): array
+    {
+        return [
+            Route::create(RouteMethod::Get, Path::create('/articles/{int:id}'), self::class, 'show'),
+            Route::create(
+                RouteMethod::Post,
+                Path::create('/articles/{int:id}/comments'),
+                self::class,
+                'addComment',
+                authRequired: true,
+                roles: ['user', 'admin'],
+            ),
+        ];
+    }
+}
 
-$router->register(Route::create(
-    RouteMethod::Get,
-    Path::create('/'),
-    HomeController::class,
-    'index',
-));
-
-$router->register(Route::create(
-    RouteMethod::Get,
-    Path::create('/articles/{int:id}'),
-    ArticleController::class,
-    'show',
-));
-
-$router->register(Route::create(
-    RouteMethod::Post,
-    Path::create('/articles/{int:id}/comments'),
-    CommentController::class,
-    'store',
-    authRequired: true,
-    roles: ['user', 'admin'],
-));
+// Controllers/RouterBuilder.php
+return new Router(routes: [
+    ...HomeController::getRoutes(),
+    ...ArticleController::getRoutes(),
+]);
 ```
+
+`Route::create()` checks at creation that the controller extends `PhpMvc\Controllers\Controller` (`InvalidController`) and that the action method exists (`InvalidAction`). `Router::register()` throws `DuplicatedRouteException` for a route with the same method, path, controller and action; the constructor does not check duplicates.
 
 ## Typed path parameters
 
-`Path` supports four typed segment placeholders. The type is validated at match time, so an invalid value (e.g. a string where `{int:id}` is expected) results in a 404.
+A request that doesn't match any route raises `RouteDoesNotFoundException`, which the generated `ErrorSettings` maps to the 404 page.
 
-| Syntax | PHP type | Validation |
-|--------|----------|------------|
-| `{name}` | `string` | Any non-empty segment |
-| `{int:name}` | `int` | Digits only (casted to `int`) |
-| `{float:name}` | `float` | Numeric (casted to `float`) |
-| `{uuid:name}` | `string` | UUID v4 format |
+| Syntax | Matches | Action receives |
+|--------|---------|-----------------|
+| `{name}` | any segment without `/` | `string` |
+| `{int:name}` | digits only | `int` |
+| `{float:name}` | **any** segment without `/` (not validated) | `float`; a non-numeric value such as `abc` becomes `0.0` |
+| `{uuid:name}` | `8-4-4-4-12` hexadecimal (any UUID version) | `string` |
 
-Example paths:
-
-```
-/users/{int:id}          → int $id
-/files/{uuid:token}      → string $token (validated UUID)
-/products/{slug}         → string $slug
-/prices/{float:amount}   → float $amount
-```
+Path parameters override query parameters of the same name. Paths match exactly: `/items/` doesn't match `/items`.
 
 ## Security metadata
 
@@ -78,24 +76,7 @@ Route::create(
 );
 ```
 
-- **`authRequired: true`** — the `Authorization` middleware redirects unauthenticated requests to `AuthSettings::signInPath`.
-- **`roles`** — an array of allowed role names. An authenticated user must have at least one matching role from `Identity::getRoles()`. An empty `roles` array allows any authenticated user.
+Both are enforced only when the app calls `useAuthentication()` and `useAuthorization()`; see [Authorization](../security/authorization.md).
 
-## Route matching flow
-
-```mermaid
-flowchart LR
-    Req["Incoming request\nmethod + path"]
-    Method["Filter by\nHTTP method"]
-    Pattern["Match path\npattern"]
-    Types["Validate\nparameter types"]
-    Found["Route matched\n→ invoke action"]
-    NotFound["404"]
-
-    Req --> Method
-    Method -->|subset of routes| Pattern
-    Pattern -->|pattern matches| Types
-    Types -->|types valid| Found
-    Types -->|type mismatch| NotFound
-    Pattern -->|no match| NotFound
-```
+- **`authRequired: true`** — an anonymous request is redirected (303) to `AuthSettings::$signInPath`.
+- **`roles`** — the identity needs at least one of them (`Identity::getRoles()`), whatever `authRequired` says; otherwise `AccessDeniedException` (403 page with the generated `ErrorSettings`). An empty array allows everyone `authRequired` lets through.
