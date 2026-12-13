@@ -1,3 +1,10 @@
+## [0.1.4](https://github.com/aseguragonzalez/php-mvc/compare/v0.1.3...v0.1.4) (2026-12-13)
+
+
+### Bug Fixes
+
+* align the docs with src and ship only them in the Composer dist ([#113](https://github.com/aseguragonzalez/php-mvc/issues/113)) ([ec69669](https://github.com/aseguragonzalez/php-mvc/commit/ec69669d508d920ce0c946f40f373adb5153d773))
+
 ## [0.1.3](https://github.com/aseguragonzalez/php-mvc/compare/v0.1.2...v0.1.3) (2026-12-13)
 
 
