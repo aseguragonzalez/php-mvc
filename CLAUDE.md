@@ -11,7 +11,8 @@ host.
 
 - The devcontainer runs PHP 8.5; CI and PHPStan (`phpVersion`) target 8.4. Don't use 8.5-only features.
 - CI runs `make audit` before `make cs`, `make stan` and `make test`; `make check` leaves the audit out.
-- PHPStan runs at `max` with no baseline: fix findings instead of adding one; the few inline ignores state why.
+- PHPStan runs at `max` with no baseline: fix findings instead of adding one, and give any new inline ignore its
+  reason.
 - Tests need no database: SQL repositories and schema executors are tested against `createMock(\PDO::class)`.
 - `composer.json` maps `PhpMvc\` to several `src/` subfolders, so the subfolder isn't part of the namespace
   (`src/Web/Actions/` is `PhpMvc\Actions`); see `docs/core-concepts/architecture.md`.
