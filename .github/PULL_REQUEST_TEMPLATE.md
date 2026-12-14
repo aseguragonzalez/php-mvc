@@ -22,5 +22,5 @@ Closes #
 
 - [ ] `devcontainer exec --workspace-folder . make check` passes.
 - [ ] `docs/` updated if this change affects the documented public API or CLI.
-- [ ] Commit type and PR title follow Conventional Commits and match the changed layer (see `CLAUDE.md` — "Commit and PR conventions"). Breaking changes use `!` plus a `BREAKING CHANGE:` footer.
+- [ ] Commit type and PR title follow Conventional Commits and match the changed layer (see `CLAUDE.md` — "Releases"). Breaking changes use `!` plus a `BREAKING CHANGE:` footer.
 - [ ] Commit is signed (GPG/SSH) — see `CONTRIBUTING.md` — "Commit signing".
