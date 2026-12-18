@@ -8,11 +8,12 @@ use PhpCsFixer\Runner\Parallel\ParallelConfigFactory;
 
 return (new Config())
     ->setParallelConfig(ParallelConfigFactory::detect())
-    ->setRiskyAllowed(false)
+    ->setRiskyAllowed(true)
     ->setRules([
         '@auto' => true,
         '@PhpCsFixer' => true,
         'no_unused_imports' => true,
+        'declare_strict_types' => true,
     ])
     ->setFinder(
         (new Finder())
