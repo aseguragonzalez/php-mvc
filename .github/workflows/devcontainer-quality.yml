@@ -2,6 +2,7 @@ name: Devcontainer quality
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
     - .devcontainer/**
     - .github/workflows/devcontainer-quality.yml
@@ -11,6 +12,7 @@ permissions:
 
 jobs:
   build-and-check:
+    if: ${{ !github.event.pull_request.draft }}
     name: Build image and run checks
     runs-on: ubuntu-24.04
     timeout-minutes: 10
