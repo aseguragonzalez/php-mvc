@@ -6,14 +6,17 @@ permissions:
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
 
 jobs:
   quality:
+    if: ${{ !github.event.pull_request.draft }}
     uses: ./.github/workflows/quality.yml
     secrets: inherit
 
   validate-pr-title:
-    name: Validate PR Title
+    if: ${{ !github.event.pull_request.draft }}
+    name: ${{ github.event.pull_request.draft && 'Validate PR Title (draft)' || 'Validate PR Title' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
