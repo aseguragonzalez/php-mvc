@@ -1,5 +1,7 @@
 # PHP MVC
 
+**This package is abandoned: it gets no more features, fixes or security updates.** Existing versions stay available on Packagist.
+
 [![CI](https://github.com/aseguragonzalez/php-mvc/actions/workflows/ci.yml/badge.svg)](https://github.com/aseguragonzalez/php-mvc/actions/workflows/ci.yml)
 [![Latest Version](https://img.shields.io/packagist/v/aseguragonzalez/php-mvc.svg)](https://packagist.org/packages/aseguragonzalez/php-mvc)
 [![PHP Version](https://img.shields.io/packagist/php-v/aseguragonzalez/php-mvc.svg)](https://packagist.org/packages/aseguragonzalez/php-mvc)
