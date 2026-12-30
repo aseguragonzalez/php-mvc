@@ -1,5 +1,8 @@
 # PHP MVC
 
+> [!WARNING]
+> This package is abandoned: it gets no more features, fixes or security updates. Existing versions stay available on Packagist.
+
 [![Packagist Version](https://img.shields.io/packagist/v/aseguragonzalez/php-mvc)](https://packagist.org/packages/aseguragonzalez/php-mvc)
 [![PHP](https://img.shields.io/packagist/php-v/aseguragonzalez/php-mvc)](https://packagist.org/packages/aseguragonzalez/php-mvc)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -135,7 +138,7 @@ Contributions are welcome. Please read [CONTRIBUTING.md](https://github.com/aseg
 
 ## Security
 
-See [SECURITY.md](https://github.com/aseguragonzalez/php-mvc/blob/main/.github/SECURITY.md) for the responsible disclosure process.
+No version is supported. See [SECURITY.md](https://github.com/aseguragonzalez/php-mvc/blob/main/.github/SECURITY.md).
 
 ## License
 
